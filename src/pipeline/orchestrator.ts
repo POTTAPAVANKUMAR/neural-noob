@@ -162,6 +162,12 @@ export async function runPipeline(options: PipelineOptions): Promise<PipelineRes
         result.videos.push(videoResult);
         result.completed++;
         log.success(`✅ Completed: ${subtopic.title} (${result.completed}/${result.totalPlanned})`);
+
+        // Cooldown between videos to respect Gemini rate limits
+        if (result.completed < result.totalPlanned) {
+          log.info('⏳ Cooling down 15s before next video (rate limit protection)...');
+          await new Promise((resolve) => setTimeout(resolve, 15000));
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         log.error(`❌ Failed: ${subtopic.title} - ${message}`);

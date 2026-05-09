@@ -18,6 +18,32 @@ function getGemini() {
 }
 
 /**
+ * Retry wrapper with exponential backoff for Gemini rate limits
+ */
+async function callGeminiWithRetry(
+  model: ReturnType<typeof getGemini>,
+  prompt: string,
+  maxRetries = 3
+): Promise<string> {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const result = await model.generateContent(prompt);
+      return result.response.text();
+    } catch (error: any) {
+      const isRateLimit = error?.message?.includes('429') || error?.message?.includes('quota');
+      if (isRateLimit && attempt < maxRetries) {
+        const delay = Math.min(60 * (attempt + 1), 120); // 60s, 120s
+        log.warn(`Rate limited. Waiting ${delay}s before retry ${attempt + 1}/${maxRetries}...`);
+        await new Promise((resolve) => setTimeout(resolve, delay * 1000));
+      } else {
+        throw error;
+      }
+    }
+  }
+  throw new Error('Max retries exceeded');
+}
+
+/**
  * Generate a complete video script for a lesson
  */
 export async function generateVideoScript(
@@ -144,8 +170,7 @@ Respond with ONLY valid JSON matching this structure:
 }`;
 
   try {
-    const result = await model.generateContent(prompt);
-    const text = result.response.text();
+    const text = await callGeminiWithRetry(model, prompt);
 
     // Extract JSON from response (handle markdown code blocks)
     const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/) || [null, text];
@@ -195,8 +220,7 @@ Respond with ONLY valid JSON array:
 ]`;
 
   try {
-    const result = await model.generateContent(prompt);
-    const text = result.response.text();
+    const text = await callGeminiWithRetry(model, prompt);
     const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/) || [null, text];
     const jsonStr = jsonMatch[1]?.trim() || text.trim();
     return JSON.parse(jsonStr);
@@ -245,8 +269,7 @@ Respond with ONLY valid JSON array:
 ]`;
 
   try {
-    const result = await model.generateContent(prompt);
-    const text = result.response.text();
+    const text = await callGeminiWithRetry(model, prompt);
     const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/) || [null, text];
     const jsonStr = jsonMatch[1]?.trim() || text.trim();
     return JSON.parse(jsonStr);

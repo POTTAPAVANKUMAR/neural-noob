@@ -507,16 +507,19 @@ export async function compositeVideo(
 
   await fs.mkdir(path.dirname(outputPath), { recursive: true });
 
-  // Build FFmpeg concat file
-  const concatDir = path.dirname(outputPath);
+  // Build FFmpeg concat file with absolute paths
+  const concatDir = path.dirname(path.resolve(outputPath));
   const concatFile = path.join(concatDir, 'concat.txt');
+  const absAudioPath = path.resolve(audioPath);
+  const absOutputPath = path.resolve(outputPath);
   const lines = slidePaths.map((p, i) => {
     const dur = durations[i] || 5;
-    return `file '${p}'\nduration ${dur}`;
+    const absPath = path.resolve(p);
+    return `file '${absPath}'\nduration ${dur}`;
   });
   // FFmpeg needs the last file repeated without duration
   if (slidePaths.length > 0) {
-    lines.push(`file '${slidePaths[slidePaths.length - 1]}'`);
+    lines.push(`file '${path.resolve(slidePaths[slidePaths.length - 1]!)}'`);
   }
   await fs.writeFile(concatFile, lines.join('\n'));
 
@@ -524,13 +527,13 @@ export async function compositeVideo(
   const cmd = [
     'ffmpeg -y',
     `-f concat -safe 0 -i "${concatFile}"`,
-    `-i "${audioPath}"`,
+    `-i "${absAudioPath}"`,
     '-c:v libx264 -pix_fmt yuv420p',
     '-c:a aac -b:a 192k',
     '-r 30',
     '-shortest',
     '-movflags +faststart',
-    `"${outputPath}"`,
+    `"${absOutputPath}"`,
   ].join(' ');
 
   try {
